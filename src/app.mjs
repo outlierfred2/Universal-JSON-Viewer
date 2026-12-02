@@ -277,18 +277,94 @@ function groupColorForPath(path) {
   }, 0);
 }
 
+function renderValueText(content, type, value, limit = value.length) {
+  const truncated = value.length > limit;
+  const preview = value.slice(0, limit);
+  const suffix = truncated ? '…' : '';
+  content.textContent = preview + suffix;
+  if (type !== 'string' || !/https?:\/\//i.test(preview)) return;
+
+  function linkFor(url, label = url) {
+    if (!/^https?:\/\/[^\s<>"`]+$/i.test(url)) return;
+    try {
+      const destination = new URL(url);
+      const link = el('a', 'value-link', label);
+      link.href = destination.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    } catch {
+      return;
+    }
+  }
+
+  const wholeLink = linkFor(value, preview + suffix);
+  if (wholeLink) {
+    content.replaceChildren(wholeLink);
+    return;
+  }
+
+  let end = 0;
+  for (const match of preview.matchAll(/\bhttps?:\/\/[^\s<>"`]+/gi)) {
+    if (truncated && match.index + match[0].length === preview.length) break;
+    let url = match[0].replace(/[.,;:!?']+$/, '');
+    for (const [opening, closing] of [['(', ')'], ['[', ']'], ['{', '}']]) {
+      if (preview[match.index - 1] === opening && url.endsWith(closing)) url = url.slice(0, -1);
+    }
+    const link = linkFor(url);
+    if (!link) continue;
+    if (!end) content.replaceChildren();
+    content.append(preview.slice(end, match.index), link);
+    end = match.index + url.length;
+  }
+  if (end) content.append(preview.slice(end) + suffix);
+}
+
+function timestampControl(content, value) {
+  const match = /^(\d{4})(-?)(\d{2})\2(\d{2})[Tt](\d{2})(:?)(\d{2})(?:\6(\d{2})(?:[.,](\d+))?)?([Zz]|([+-])(\d{2})(?::?(\d{2}))?)?$/.exec(value);
+  if (!match || match[0] !== value) return;
+  const [, year, , month, day, hour, , minute, second = '0', fraction = '', zone, sign, offsetHour = '0', offsetMinute = '0'] = match;
+  const milliseconds = Number(fraction.slice(0, 3).padEnd(3, '0'));
+  const date = new Date(0);
+  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+  if (date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day) ||
+      Number(hour) > 24 || Number(minute) > 59 || Number(second) > 59 ||
+      Number(offsetHour) > 23 || Number(offsetMinute) > 59 ||
+      (hour === '24' && (Number(minute) || Number(second) || /[1-9]/.test(fraction)))) return;
+
+  const offset = (sign === '-' ? -1 : 1) * (Number(offsetHour) * 60 + Number(offsetMinute));
+  date.setUTCHours(Number(hour), Number(minute) - offset, Number(second), milliseconds);
+  const options = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  if (fraction) options.fractionalSecondDigits = Math.min(fraction.length, 3);
+  if (zone) options.timeZoneName = 'short';
+  else options.timeZone = 'UTC'; // Preserve the wall-clock time when the input has no zone.
+
+  let converted = false;
+  let readable;
+  content.setAttribute('aria-live', 'polite');
+  return button('Convert', 'text-button timestamp-toggle', event => {
+    converted = !converted;
+    if (converted) readable ??= date.toLocaleString(undefined, options);
+    content.textContent = converted ? readable : value;
+    event.currentTarget.textContent = converted ? 'Show original' : 'Convert';
+  });
+}
+
 function renderNode(node, path = [], key = 'Document', depth = 0) {
   if (!node.children) {
     const row = el('details', 'node node-group node-value');
     const heading = el('summary');
     heading.append(el('span', 'node-title', String(key)), el('span', 'type-chip', node.type), pathCopy(path));
     const value = node.type === 'string' && node.value === '' ? '""' : String(node.value);
-    const content = el('div', `value-text ${node.type}`, value.length > 5000 ? value.slice(0, 5000) + '…' : value);
+    const content = el('div', `value-text ${node.type}`);
+    renderValueText(content, node.type, value, 5000);
     const body = el('div', 'node-value-body');
     body.append(content);
+    const convert = node.type === 'string' && timestampControl(content, value);
+    if (convert) body.append(convert);
     row.append(heading, body);
     row.open = true;
-    if (value.length > 5000) body.append(button(`Show full value (${number(value.length)} characters)`, 'load-more', event => { content.textContent = value; event.currentTarget.remove(); }));
+    if (value.length > 5000) body.append(button(`Show full value (${number(value.length)} characters)`, 'load-more', event => { renderValueText(content, node.type, value); event.currentTarget.remove(); }));
     return row;
   }
   const group = el('details', 'node node-group node-parent');
@@ -390,7 +466,11 @@ function renderTable(rows = state.rows) {
           inspect.setAttribute('aria-label', `Inspect ${key === null ? 'value' : key} at ${formatPath(row.path)}`); td.append(inspect);
         } else {
           const value = node.type === 'string' && !node.value ? '""' : String(node.value);
-          td.append(el('span', `value-text ${node.type}`, value.length > 300 ? value.slice(0, 300) + '…' : value));
+          const content = el('span', `value-text ${node.type}`);
+          renderValueText(content, node.type, value, 300);
+          td.append(content);
+          const convert = node.type === 'string' && timestampControl(content, value);
+          if (convert) td.append(convert);
           if (value.length > 300) td.append(button('Read full value', 'text-button', () => { $('inspect-title').textContent = String(key ?? 'Value'); $('inspect-content').replaceChildren(renderNode(node, key === null ? row.path : [...row.path, key], key ?? 'Value')); $('inspect-dialog').showModal(); }));
         }
         tr.append(td);

@@ -18,7 +18,7 @@ function element(tag, className, textContent) {
     get open() { return this.isOpen; },
   };
 }
-const context = vm.createContext({ el: element, state: { query: '', selection: newSelection() }, validateSelection, renderSchemas() {}, notify(message) { throw new Error(message); }, formatPath, number: String, pathCopy: () => element('button'), button: (label, className, action) => {
+const context = vm.createContext({ URL, el: element, state: { query: '', selection: newSelection() }, validateSelection, renderSchemas() {}, notify(message) { throw new Error(message); }, formatPath, number: String, pathCopy: () => element('button'), button: (label, className, action) => {
   const control = element('button', className, label);
   control.events.click = action;
   return control;
@@ -50,8 +50,62 @@ test('collection records vary color and retain their color after filtering', () 
 });
 
 function descendants(node, tag) {
+  if (typeof node === 'string') return [];
   return [...(node.tag === tag ? [node] : []), ...node.children.flatMap(child => descendants(child, tag))];
 }
+
+test('readable values and tables link HTTP URLs using the full destination', () => {
+  const longUrl = `https://example.com/${'a'.repeat(5100)}`;
+  const document = [{ url: longUrl, note: 'See (https://example.org/a), or http://example.net.', other: 'javascript:alert(1)' }];
+  const selection = newSelection();
+  const tree = project(document, selection);
+  const [record] = collectRows(tree, null);
+  for (const view of [context.renderNode(record.node), context.renderTable([record])]) {
+    const links = descendants(view, 'a');
+    assert.deepEqual(links.map(link => link.href), [longUrl, 'https://example.org/a', 'http://example.net/']);
+    assert.ok(links[0].textContent.endsWith('…'));
+    for (const link of links) {
+      assert.equal(link.target, '_blank');
+      assert.equal(link.rel, 'noopener noreferrer');
+    }
+  }
+});
+
+test('timestamp conversion uses the given offset and can restore the original in both views', () => {
+  const value = '2024-02-29T18:34:56.123456+05:30';
+  const invalid = '2023-02-29T18:34:56Z';
+  const tree = project([{ time: value, invalid }], newSelection());
+  const [record] = collectRows(tree, null);
+  const tile = context.renderNode(record.node.children[0].node).children[1];
+  const cells = descendants(context.renderTable([record]), 'td');
+  const expected = new Date('2024-02-29T13:04:56.123Z').toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
+    fractionalSecondDigits: 3, timeZoneName: 'short',
+  });
+  for (const container of [tile, cells[1]]) {
+    const [content, control] = container.children;
+    assert.equal(content.textContent, value);
+    assert.equal(control.textContent, 'Convert');
+    control.events.click({ currentTarget: control });
+    assert.equal(content.textContent, expected);
+    assert.equal(control.textContent, 'Show original');
+    control.events.click({ currentTarget: control });
+    assert.equal(content.textContent, value);
+    assert.equal(control.textContent, 'Convert');
+  }
+  assert.equal(cells[2].children[0].textContent, invalid);
+  assert.equal(cells[2].children.length, 1);
+});
+
+test('zone-free timestamps preserve their clock time', () => {
+  const basic = '20240310T023000';
+  const tile = context.renderNode(project(basic, newSelection())).children[1];
+  const [content, control] = tile.children;
+  control.events.click({ currentTarget: control });
+  assert.equal(content.textContent, new Date('2024-03-10T02:30:00Z').toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'UTC',
+  }));
+});
 function toggleArray(group) {
   const control = group.children[0].children.find(child => child.className === 'array-view-toggle');
   control.events.click({ preventDefault() {}, stopPropagation() {} });
