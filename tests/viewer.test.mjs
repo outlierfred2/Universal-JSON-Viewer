@@ -164,6 +164,8 @@ test('resizing changes one column and preserves widths when more rows and column
   const [table] = descendants(shell, 'table');
   const headers = descendants(table, 'th');
   const columns = descendants(table, 'col');
+  assert.ok(headers.slice(0, -1).every(header => header.children[0]?.className === 'column-resize'));
+  assert.equal(headers.at(-1).children.length, 0);
   table.classList = { add() {} };
   for (const [index, column] of columns.entries()) {
     headers[index].getBoundingClientRect = () => ({ width: parseFloat(column.style.width) || 100 });
@@ -190,7 +192,10 @@ test('resizing changes one column and preserves widths when more rows and column
   assert.equal(descendants(table, 'tbody')[0].children.length, 81);
   assert.equal(columns[1].style.width, '58px');
   shell.children[1].events.click();
-  assert.equal(descendants(table, 'th').length, 52);
+  const expandedHeaders = descendants(table, 'th');
+  assert.equal(expandedHeaders.length, 52);
+  assert.equal(headers.at(-1).children[0]?.className, 'column-resize');
+  assert.equal(expandedHeaders.at(-1).children.length, 0);
   assert.equal(columns[1].style.width, '58px');
   assert.equal(table.style.width, '5218px');
 });

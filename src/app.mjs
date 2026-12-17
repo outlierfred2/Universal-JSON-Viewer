@@ -448,16 +448,14 @@ function renderTable(rows = state.rows) {
   let rowCount = 0;
   let tableWidth = null;
   const body = el('tbody'); head.append(heading); table.append(columns, head, body); wrap.append(table); shell.append(wrap);
-  function addColumn(label, resizeLabel = label) {
-    const column = el('col'), header = el('th', '', label), handle = el('span', 'column-resize');
+  function addResizeHandle(header, column, label) {
+    const handle = el('span', 'column-resize');
     const minWidth = 48;
     const maxWidth = width => Math.max(4096, Math.ceil(width));
-    header.scope = 'col';
-    header.title = label;
     handle.tabIndex = 0;
     handle.setAttribute('role', 'separator');
     handle.setAttribute('aria-orientation', 'vertical');
-    handle.setAttribute('aria-label', `Resize ${resizeLabel} column`);
+    handle.setAttribute('aria-label', `Resize ${label} column`);
     handle.setAttribute('aria-valuemin', String(minWidth));
     const measure = () => header.getBoundingClientRect().width;
     function announceWidth(width, max) {
@@ -477,12 +475,6 @@ function renderTable(rows = state.rows) {
       column.style.width = `${next}px`;
       table.style.width = `${tableWidth}px`;
       announceWidth(next, max);
-    }
-    if (tableWidth !== null) {
-      const defaultWidth = 160;
-      column.style.width = `${defaultWidth}px`;
-      tableWidth += defaultWidth;
-      table.style.width = `${tableWidth}px`;
     }
     let drag;
     handle.addEventListener('focus', () => { const width = measure(); announceWidth(width, maxWidth(width)); });
@@ -506,10 +498,26 @@ function renderTable(rows = state.rows) {
       resize(width + (event.key === 'ArrowRight' ? step : -step), maxWidth(width));
     });
     header.append(handle);
+  }
+  function addColumn(label) {
+    const index = heading.children.length;
+    if (index > 0) {
+      const previous = heading.children[index - 1];
+      addResizeHandle(previous, columns.children[index - 1], index === 1 ? 'row number' : previous.title);
+    }
+    const column = el('col'), header = el('th', '', label);
+    header.scope = 'col';
+    header.title = label;
+    if (tableWidth !== null) {
+      const defaultWidth = 160;
+      column.style.width = `${defaultWidth}px`;
+      tableWidth += defaultWidth;
+      table.style.width = `${tableWidth}px`;
+    }
     columns.append(column);
     heading.append(header);
   }
-  addColumn('#', 'row number');
+  addColumn('#');
   function fill() {
     for (const key of keys.slice(heading.children.length - 1, columnCount)) addColumn(key === null ? 'Value' : key === '' ? '""' : key);
     body.replaceChildren();

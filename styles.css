@@ -96,7 +96,7 @@
 .viewer[aria-labelledby="table-tab"] .table-wrap{max-height:none;overflow:visible;border:0}
 .viewer[aria-labelledby="table-tab"] .data-table{box-shadow:0 0 0 1px #e9e2f0;border-radius:7px}
 .data-table{border-collapse:separate;border-spacing:0}
-.data-table th{padding-right:16px}
+.data-table th:not(:last-child){padding-right:16px}
 .column-resize{position:absolute;inset:0 0 0 auto;width:12px;cursor:col-resize;touch-action:none;user-select:none;outline-offset:-2px}
 .column-resize::after{content:"";position:absolute;inset:4px 1px 4px auto;width:2px;border-radius:1px;background:#ddd5e8}
 .column-resize:hover::after,.column-resize:focus-visible::after,.column-resize:active::after{background:var(--purple)}
