@@ -90,3 +90,17 @@
 .value-link{color:var(--purple);text-decoration:underline;text-underline-offset:2px}
 .value-link:focus-visible,.timestamp-toggle:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 .timestamp-toggle{display:block;padding:3px 0}
+
+/* Sticky headers follow the same scroll container as their table rows. */
+.table-wrap{max-height:min(55dvh,32rem);scrollbar-width:thin}
+.viewer[aria-labelledby="table-tab"] .table-wrap{max-height:none;overflow:visible;border:0}
+.viewer[aria-labelledby="table-tab"] .data-table{box-shadow:0 0 0 1px #e9e2f0;border-radius:7px}
+.data-table{border-collapse:separate;border-spacing:0}
+.data-table th{padding-right:16px}
+.column-resize{position:absolute;inset:0 0 0 auto;width:12px;cursor:col-resize;touch-action:none;user-select:none;outline-offset:-2px}
+.column-resize::after{content:"";position:absolute;inset:4px 1px 4px auto;width:2px;border-radius:1px;background:#ddd5e8}
+.column-resize:hover::after,.column-resize:focus-visible::after,.column-resize:active::after{background:var(--purple)}
+.column-resize:focus-visible{outline:2px solid var(--purple)}
+.data-table.resized-table{table-layout:fixed}
+.resized-table th{overflow:hidden;text-overflow:ellipsis}
+.resized-table td button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

@@ -442,15 +442,77 @@ function renderTable(rows = state.rows) {
   }
   const shell = el('div');
   const wrap = el('div', 'table-wrap'), table = el('table', 'data-table'), head = el('thead'), heading = el('tr');
-  heading.append(el('th', '', '#'));
+  const columns = el('colgroup');
   // Wide schemas paginate columns instead of silently dropping later fields.
   let columnCount = Math.min(50, keys.length);
   let rowCount = 0;
-  const body = el('tbody'); table.append(head, body); wrap.append(table); shell.append(wrap);
+  let tableWidth = null;
+  const body = el('tbody'); head.append(heading); table.append(columns, head, body); wrap.append(table); shell.append(wrap);
+  function addColumn(label, resizeLabel = label) {
+    const column = el('col'), header = el('th', '', label), handle = el('span', 'column-resize');
+    const minWidth = 48;
+    const maxWidth = width => Math.max(4096, Math.ceil(width));
+    header.scope = 'col';
+    header.title = label;
+    handle.tabIndex = 0;
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.setAttribute('aria-label', `Resize ${resizeLabel} column`);
+    handle.setAttribute('aria-valuemin', String(minWidth));
+    const measure = () => header.getBoundingClientRect().width;
+    function announceWidth(width, max) {
+      handle.setAttribute('aria-valuemax', String(max));
+      handle.setAttribute('aria-valuenow', String(Math.round(width)));
+    }
+    function resize(width, max) {
+      if (tableWidth === null) {
+        // Keep the other columns at their current widths when switching from automatic sizing.
+        const widths = Array.from(heading.children, cell => cell.getBoundingClientRect().width);
+        for (const [index, width] of widths.entries()) columns.children[index].style.width = `${width}px`;
+        tableWidth = widths.reduce((total, width) => total + width, 0);
+        table.classList.add('resized-table');
+      }
+      const next = Math.min(max, Math.max(minWidth, Math.round(width)));
+      tableWidth += next - parseFloat(column.style.width);
+      column.style.width = `${next}px`;
+      table.style.width = `${tableWidth}px`;
+      announceWidth(next, max);
+    }
+    if (tableWidth !== null) {
+      const defaultWidth = 160;
+      column.style.width = `${defaultWidth}px`;
+      tableWidth += defaultWidth;
+      table.style.width = `${tableWidth}px`;
+    }
+    let drag;
+    handle.addEventListener('focus', () => { const width = measure(); announceWidth(width, maxWidth(width)); });
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || drag) return;
+      event.preventDefault();
+      handle.focus({ preventScroll: true });
+      const width = measure();
+      drag = { id: event.pointerId, start: event.clientX, width, max: maxWidth(width) };
+      handle.setPointerCapture(drag.id);
+    });
+    handle.addEventListener('pointermove', event => {
+      if (event.pointerId === drag?.id) resize(drag.width + event.clientX - drag.start, drag.max);
+    });
+    handle.addEventListener('lostpointercapture', () => { drag = null; });
+    handle.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const width = measure();
+      const step = event.shiftKey ? 50 : 10;
+      resize(width + (event.key === 'ArrowRight' ? step : -step), maxWidth(width));
+    });
+    header.append(handle);
+    columns.append(column);
+    heading.append(header);
+  }
+  addColumn('#', 'row number');
   function fill() {
-    heading.replaceChildren(el('th', '', '#'));
-    for (const key of keys.slice(0, columnCount)) heading.append(el('th', '', key === null ? 'Value' : key === '' ? '""' : key));
-    head.replaceChildren(heading); body.replaceChildren();
+    for (const key of keys.slice(heading.children.length - 1, columnCount)) addColumn(key === null ? 'Value' : key === '' ? '""' : key);
+    body.replaceChildren();
     for (const row of rows.slice(0, rowCount)) {
       const tr = el('tr'); tr.append(el('td', 'index-cell', row.path.length ? arrayItemLabel(row.path.at(-1)) : '1'));
       const cells = row.node.type === 'object' ? new Map(row.node.children.map(child => [child.key, child.node])) : new Map([[null, row.node]]);

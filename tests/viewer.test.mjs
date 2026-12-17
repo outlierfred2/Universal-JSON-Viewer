@@ -9,7 +9,7 @@ const source = await readFile(new URL('../src/app.mjs', import.meta.url), 'utf8'
 const renderer = source.slice(source.indexOf('function arrayItemLabel('), source.indexOf('function renderViewer('));
 function element(tag, className, textContent) {
   return {
-    tag, className, textContent, dataset: {}, children: [], events: {},
+    tag, className, textContent, dataset: {}, style: {}, children: [], events: {},
     setAttribute(name, value) { this[name] = value; },
     replaceChildren(...children) { this.children = children; },
     append(...children) { this.children.push(...children); },
@@ -122,8 +122,8 @@ test('nested arrays switch independently and tables retain filtered source index
   assert.equal(control.textContent, 'View as list');
   assert.equal(array.open, true);
   const table = descendants(array, 'table')[0];
-  assert.deepEqual(descendants(table.children[0], 'th').map(cell => cell.textContent), ['#', 'name', 'enabled', 'score', 'extra', 'other']);
-  const rows = table.children[1].children;
+  assert.deepEqual(descendants(table, 'th').map(cell => cell.textContent), ['#', 'name', 'enabled', 'score', 'extra', 'other']);
+  const rows = descendants(table, 'tbody')[0].children;
   assert.equal(rows.length, 2);
   assert.equal(rows[0].children[0].textContent, '[1] Item #2');
   assert.deepEqual(rows[0].children.slice(1, 5).map(cell => cell.children[0].textContent), ['""', 'false', '0', 'null']);
@@ -142,8 +142,8 @@ test('array tables handle mixed items, empty arrays, and additional row batches'
   const mixed = context.renderNode(project([false, null, ['nested'], { Value: 0 }, {}], newSelection()));
   toggleArray(mixed);
   const table = descendants(mixed, 'table')[0];
-  assert.deepEqual(descendants(table.children[0], 'th').map(cell => cell.textContent), ['#', 'Value', 'Value']);
-  assert.equal(table.children[1].children.length, 5);
+  assert.deepEqual(descendants(table, 'th').map(cell => cell.textContent), ['#', 'Value', 'Value']);
+  assert.equal(descendants(table, 'tbody')[0].children.length, 5);
   context.state.selection = newSelection();
   const empty = context.renderNode(project([], newSelection()));
   toggleArray(empty);
@@ -155,6 +155,44 @@ test('array tables handle mixed items, empty arrays, and additional row batches'
   assert.equal(descendants(shell, 'tbody')[0].children.length, 80);
   shell.children[1].events.click();
   assert.equal(descendants(shell, 'tbody')[0].children.length, 81);
+});
+
+test('resizing changes one column and preserves widths when more rows and columns load', () => {
+  const record = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`field${i}`, i]));
+  const tree = project(Array.from({ length: 81 }, () => record), newSelection());
+  const shell = context.renderTable(collectRows(tree, null));
+  const [table] = descendants(shell, 'table');
+  const headers = descendants(table, 'th');
+  const columns = descendants(table, 'col');
+  table.classList = { add() {} };
+  for (const [index, column] of columns.entries()) {
+    headers[index].getBoundingClientRect = () => ({ width: parseFloat(column.style.width) || 100 });
+  }
+  const [handle] = headers[1].children;
+  handle.focus = () => handle.events.focus();
+  handle.setPointerCapture = id => assert.equal(id, 1);
+  handle.events.pointerdown({ button: 0, pointerId: 1, clientX: 150, preventDefault() {} });
+  handle.events.pointermove({ pointerId: 2, clientX: 200 });
+  assert.equal(table.style.width, undefined);
+  handle.events.pointermove({ pointerId: 1, clientX: 210 });
+  assert.equal(columns[1].style.width, '160px');
+  assert.equal(columns[2].style.width, '100px');
+  assert.equal(table.style.width, '5160px');
+  handle.events.pointermove({ pointerId: 1, clientX: 0 });
+  assert.equal(columns[1].style.width, '48px');
+  handle.events.lostpointercapture();
+  handle.events.pointermove({ pointerId: 1, clientX: 200 });
+  assert.equal(columns[1].style.width, '48px');
+  handle.events.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(columns[1].style.width, '58px');
+  assert.equal(handle['aria-valuenow'], '58');
+  shell.children[2].events.click();
+  assert.equal(descendants(table, 'tbody')[0].children.length, 81);
+  assert.equal(columns[1].style.width, '58px');
+  shell.children[1].events.click();
+  assert.equal(descendants(table, 'th').length, 52);
+  assert.equal(columns[1].style.width, '58px');
+  assert.equal(table.style.width, '5218px');
 });
 
 
