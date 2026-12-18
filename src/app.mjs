@@ -350,7 +350,7 @@ function timestampControl(content, value) {
   });
 }
 
-function renderNode(node, path = [], key = 'Document', depth = 0) {
+function renderNode(node, path = [], key = 'Document', depth = 0, expandedPaths = []) {
   if (!node.children) {
     const row = el('details', 'node node-group node-value');
     const heading = el('summary');
@@ -415,14 +415,15 @@ function renderNode(node, path = [], key = 'Document', depth = 0) {
       const end = Math.min(offset + 60, count);
       for (; offset < end; offset++) {
         const child = node.children[offset];
-        children.append(renderNode(child.node, [...path, child.key], node.type === 'array' ? arrayItemLabel(child.key) : child.key, depth + 1));
+        children.append(renderNode(child.node, [...path, child.key], node.type === 'array' ? arrayItemLabel(child.key) : child.key, depth + 1, expandedPaths));
       }
       if (offset < count) children.append(button(`Show next ${Math.min(60, count - offset)} (${number(count - offset)} remaining)`, 'load-more', event => { event.currentTarget.remove(); appendBatch(); }));
     }
     appendBatch();
   }
   group.addEventListener('toggle', populate);
-  group.open = depth < 2 || (Boolean(state.query) && depth < 4);
+  group.open = depth < 2 || (Boolean(state.query) && depth < 4) || expandedPaths.some(target =>
+    path.length <= target.length && prefixMatches(target.slice(0, path.length), path));
   populate();
   return group;
 }
@@ -560,6 +561,9 @@ function renderTable(rows = state.rows) {
 
 function renderViewer() {
   const viewer = $('viewer'), scroll = viewer.scrollTop;
+  const expandedPaths = state.view === 'readable' && activeSchema()
+    ? [...state.selection.include, ...(state.selection.includeSelf || []), ...(state.selection.tableArrays || [])].map(parsePath)
+    : [];
   viewer.replaceChildren();
   $('filter-toolbar').hidden = state.view === 'source'; $('collapse-button').hidden = state.view !== 'readable';
   viewer.setAttribute('aria-labelledby', `${state.view === 'source' ? 'source' : state.view}-tab`);
@@ -577,12 +581,12 @@ function renderViewer() {
       const end = Math.min(offset + 60, state.rows.length);
       for (; offset < end; offset++) {
         const row = state.rows[offset];
-        viewer.append(renderNode(row.node, row.path, `${formatPath(row.path)} Item #${row.path.at(-1) + 1}`, 0));
+        viewer.append(renderNode(row.node, row.path, `${formatPath(row.path)} Item #${row.path.at(-1) + 1}`, 0, expandedPaths));
       }
       if (offset < state.rows.length) viewer.append(button(`Show more records (${number(state.rows.length - offset)} remaining)`, 'load-more', event => { event.currentTarget.remove(); appendBatch(); }));
     }
     appendBatch();
-  } else viewer.append(renderNode(state.tree));
+  } else viewer.append(renderNode(state.tree, undefined, undefined, 0, expandedPaths));
   viewer.scrollTop = scroll;
 }
 

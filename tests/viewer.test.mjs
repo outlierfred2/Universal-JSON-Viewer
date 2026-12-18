@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { saveSchema, readSavedSchemas, sameSelection } from '../src/schemas.mjs';
-import { discover, project, newSelection, collectRows, formatPath, validateSelection, parseSelection, toggleFieldSelection } from '../src/core.mjs';
+import { discover, project, newSelection, collectRows, formatPath, parsePath, prefixMatches, validateSelection, parseSelection, toggleFieldSelection } from '../src/core.mjs';
 
 const source = await readFile(new URL('../src/app.mjs', import.meta.url), 'utf8');
-const renderer = source.slice(source.indexOf('function arrayItemLabel('), source.indexOf('function renderViewer('));
+const renderer = source.slice(source.indexOf('function arrayItemLabel('), source.indexOf('function setView('));
 function element(tag, className, textContent) {
   return {
     tag, className, textContent, dataset: {}, style: {}, children: [], events: {},
@@ -241,4 +241,23 @@ test('table modes survive saving, sharing, field edits and loading another docum
   const legacy = context.renderNode(project(later, context.state.selection));
   parentGroups(legacy);
   assert.equal(descendants(legacy, 'table').length, 0, 'old presets clear table preferences');
+});
+
+test('Readable expands saved schema paths through nested groups and opens saved tables', () => {
+  const document = { response: { turns: [{ claims: { output: { criteria: [1, 2] } }, notes: { final: 'done' } }] } };
+  const selection = validateSelection({
+    ...newSelection(), mode: 'selected',
+    include: ['$.response.turns[*].claims.output.criteria', '$.response.turns[*].notes.final'],
+    tableArrays: ['$.response.turns[0].claims.output.criteria'],
+  });
+  const controls = new Map(['viewer', 'filter-toolbar', 'collapse-button'].map(id => [id, element('div')]));
+  Object.assign(context, { $: id => controls.get(id), activeSchema: () => ({ selection }), parsePath, prefixMatches });
+  Object.assign(context.state, { tree: project(document, selection), selection, view: 'readable' });
+  const viewer = controls.get('viewer');
+  context.renderViewer();
+  assert.equal(descendants(viewer, 'table').length, 1);
+  assert.ok(descendants(viewer, 'div').some(node => node.textContent === 'done'));
+  context.activeSchema = () => null;
+  context.renderViewer();
+  assert.equal(descendants(viewer, 'table').length, 0);
 });
