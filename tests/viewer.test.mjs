@@ -137,7 +137,7 @@ test('nested arrays switch independently and tables retain filtered source index
   assert.equal(array.children[1].children.length, 2);
 });
 
-test('array tables handle mixed items, empty arrays, and additional row batches', () => {
+test('array tables handle mixed items and additional row batches', () => {
   context.state.selection = newSelection();
   const mixed = context.renderNode(project([false, null, ['nested'], { Value: 0 }, {}], newSelection()));
   toggleArray(mixed);
@@ -145,16 +145,27 @@ test('array tables handle mixed items, empty arrays, and additional row batches'
   assert.deepEqual(descendants(table, 'th').map(cell => cell.textContent), ['#', 'Value', 'Value']);
   assert.equal(descendants(table, 'tbody')[0].children.length, 5);
   context.state.selection = newSelection();
-  const empty = context.renderNode(project([], newSelection()));
-  toggleArray(empty);
-  assert.equal(empty.children[1].children[0].textContent, '[] Empty array');
-  context.state.selection = newSelection();
   const large = context.renderNode(project(Array.from({ length: 81 }, (_, i) => i), newSelection()));
   toggleArray(large);
   const shell = large.children[1].children[0];
   assert.equal(descendants(shell, 'tbody')[0].children.length, 80);
   shell.children[1].events.click();
   assert.equal(descendants(shell, 'tbody')[0].children.length, 81);
+});
+
+test('arrays with fewer than two visible items hide the table toggle even with a saved table mode', () => {
+  const selection = { ...newSelection(), tableArrays: ['$'] };
+  context.state.selection = selection;
+  const empty = context.renderNode(project([], selection));
+  const single = context.renderNode(project([1], selection));
+  const filtered = context.renderNode(project([1, 2], { ...selection, exclude: ['$[1]'] }));
+  for (const array of [empty, single, filtered]) {
+    assert.equal(array.children[0].children.some(child => child.className === 'array-view-toggle'), false);
+    assert.equal(descendants(array, 'table').length, 0);
+    assert.equal(array.children[1].children.length, 1);
+  }
+  assert.equal(empty.children[1].children[0].textContent, '[] Empty array');
+  assert.equal(descendants(context.renderNode(project([1, 2], selection)), 'table').length, 1);
 });
 
 test('resizing changes one column and preserves widths when more rows and columns load', () => {
@@ -220,7 +231,7 @@ test('table modes survive saving, sharing, field edits and loading another docum
   const fields = discover(document).fields;
   const edited = toggleFieldSelection(fields, shared, fields.find(field => field.label === '$.records[*].hidden'), 'hide');
   assert.deepEqual(edited.tableArrays, ['$.records[0].values']);
-  const later = { records: [{ values: ['new data'] }, { values: ['list'] }] };
+  const later = { records: [{ values: ['new data', 'second item'] }, { values: ['list'] }] };
   context.state.selection = shared;
   const restored = context.renderNode(project(later, shared));
   parentGroups(restored);

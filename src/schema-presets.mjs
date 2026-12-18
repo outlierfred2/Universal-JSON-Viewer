@@ -49,4 +49,22 @@ export const BUNDLED_SCHEMAS = [
       "tableArrays": ["$"]
     }
   },
+  {
+    id: 'massage-reason-attempt-json-workaround',
+    name: 'massage_reason attempt JSON workaround',
+    selection: {
+      version: 1,
+      mode: 'selected',
+      include: [
+        '$.response.turns[*]["step-RubricCriteriaBuilder-claims"].output.criteria',
+        '$.response.turns[*]["step-RubricCriteriaBuilder-verification"].output.criteria',
+      ],
+      exclude: [],
+      tableArrays: [
+        '$.response.turns[0]["step-RubricCriteriaBuilder-claims"].output.criteria',
+        '$.response.turns[0]["step-RubricCriteriaBuilder-verification"].output.criteria',
+      ],
+      collection: null,
+    },
+  },
 ];

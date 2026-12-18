@@ -373,10 +373,10 @@ function renderNode(node, path = [], key = 'Document', depth = 0) {
   const count = node.children.length;
   summary.append(el('span', 'node-title', String(key)));
   const children = el('div', 'node-children');
-  const tableId = formatPath(path);
+  const tableId = node.type === 'array' && count >= 2 ? formatPath(path) : null;
   let tableToggle;
-  if (node.type === 'array') {
-    summary.className = 'array-heading';
+  if (node.type === 'array') summary.className = 'array-heading';
+  if (tableId) {
     tableToggle = button((state.selection.tableArrays || []).includes(tableId) ? 'View as list' : 'View as table', 'array-view-toggle', event => {
       event.preventDefault(); event.stopPropagation();
       const tableArrays = state.selection.tableArrays || [];
@@ -405,7 +405,7 @@ function renderNode(node, path = [], key = 'Document', depth = 0) {
       tableToggle.setAttribute('aria-pressed', String(tableMode));
       tableToggle.setAttribute('aria-label', `${tableToggle.textContent} for ${formatPath(path)}`);
       if (tableMode) {
-        children.append(count ? renderTable(node.children.map(child => ({ ...child, path: [...path, child.key] }))) : el('div', 'empty-value', node.total ? 'All child fields are hidden.' : '[] Empty array'));
+        children.append(renderTable(node.children.map(child => ({ ...child, path: [...path, child.key] }))));
         return;
       }
     }
